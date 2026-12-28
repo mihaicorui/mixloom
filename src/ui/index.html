@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
+<title>Mixloom</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="group">
+    <button id="new">New</button>
+    <button id="open">Open</button>
+    <button id="save">Save</button>
+    <button id="undo" title="Undo (Ctrl+Z)">Undo</button>
+    <button id="redo" title="Redo (Ctrl+Y)">Redo</button>
+  </div>
+  <div class="transport">
+    <button id="rewind" title="Go to start (Home)" aria-label="Go to start"><svg viewBox="0 0 16 16"><path d="M3 3h2v10H3zM13 3v10L6 8z"/></svg></button>
+    <button id="play" title="Play or pause (Space)" aria-label="Play"><svg viewBox="0 0 16 16"><path id="play-icon" d="M4 2l10 6-10 6z"/></svg></button>
+    <output id="time">00:00</output><span class="dim">of <span id="total">00:00</span></span>
+    <output id="now-bpm"></output>
+  </div>
+  <button id="export" class="primary">Export mix</button>
+</header>
+<main>
+  <aside>
+    <div class="aside-head"><h2>Songs</h2><span class="spring"></span><button id="order" title="Put the songs in the smoothest order by tempo and key, keeping the first song first">Auto order</button><button id="add">Add songs</button></div>
+    <ol id="songs"></ol>
+    <p id="importing" role="status"></p>
+  </aside>
+  <section id="work">
+    <div id="tools">
+      <div class="seg" role="radiogroup" aria-label="Curve to edit" id="params">
+        <button role="radio" data-param="vol">Volume</button><button role="radio" data-param="low">Bass</button><button role="radio" data-param="mid">Mid</button><button role="radio" data-param="high">Treble</button><button role="radio" data-param="filter">Filter</button><button role="radio" data-param="echo">Echo</button>
+      </div>
+      <label title="Auto: whole bars when zoomed out, single beats when zoomed in. Hold Alt to move freely.">Snap <select id="snap"><option value="auto">Auto</option><option value="4">Bar</option><option value="1">Beat</option><option value="0">Off</option></select></label>
+      <label title="Play the whole mix at one tempo instead of moving between song tempos"><input type="checkbox" id="fixed"> One tempo</label>
+      <input type="number" id="fixed-bpm" min="60" max="200" step="0.1" aria-label="Mix tempo in BPM" hidden>
+      <span class="dim" id="hint"></span>
+      <span class="spring"></span>
+      <div class="group"><span class="dim">Zoom</span><button id="zoom-out" aria-label="Zoom out" title="Zoom out (mouse wheel or −)">−</button><input type="range" id="zoom" min="0" max="1000" aria-label="Zoom"><button id="zoom-in" aria-label="Zoom in" title="Zoom in (mouse wheel or +)">+</button><button id="zoom-fit" title="Show the whole mix">Fit</button></div>
+    </div>
+    <div id="edits">
+      <div class="seg" role="radiogroup" aria-label="Mouse tool" id="tool">
+        <button role="radio" data-tool="move" title="Drag songs to move them">Move</button><button role="radio" data-tool="select" title="Drag across a song to select a part. In Move, drag with the right mouse button instead.">Select part</button>
+      </div>
+      <label title="On: selections and edits go to whole beats or bars. Off: exactly where you put the mouse."><input type="checkbox" id="stick"> Stick to beats</label>
+      <button id="cut" title="Remove the selected part and close the gap (Ctrl+X)">Cut</button>
+      <button id="copy" title="Copy the selected part (Ctrl+C)">Copy</button>
+      <button id="paste" title="Insert the copied part at the playhead (Ctrl+V)">Paste at playhead</button>
+      <span class="group"><button id="loop" title="Loop the selected part (Ctrl+L)">Loop</button>
+      <select id="loop-times" aria-label="How many times the loop plays"><option value="2">2 times</option><option value="3">3 times</option><option value="4" selected>4 times</option><option value="8">8 times</option><option value="16">16 times</option><option value="32">32 times</option></select></span>
+      <button id="split" title="Split the song at the playhead into two pieces (Ctrl+E)">Split at playhead</button>
+      <span class="dim" id="range-info" role="status"></span>
+    </div>
+    <div id="timeline"><canvas id="tl"></canvas><canvas id="tl-over"></canvas>
+      <div id="empty"><p>Drop songs here, or use <b>Add songs</b>.</p></div>
+    </div>
+    <input type="range" id="scroll" min="0" max="1000" value="0" aria-label="Scroll timeline">
+    <div id="inspector" hidden>
+      <div id="fields">
+        <h2 id="song-title"></h2>
+        <div id="missing" hidden>File not found. <button id="locate">Locate file</button></div>
+        <label id="style-row">Transition in <select id="style"></select></label>
+        <p id="keys" class="dim"></p>
+        <label>Plays at <span><input type="number" id="play-bpm" min="60" max="200" step="0.1"> BPM</span></label>
+        <label>Level <span><input type="range" id="gain" min="-12" max="12" step="0.5"><output id="gain-out"></output></span></label>
+        <div class="row"><button id="reset">Reset curves</button><button id="remove" class="danger">Remove song</button></div>
+      </div>
+      <div id="side">
+      <div class="tabs" role="tablist">
+        <button role="tab" id="tab-grid" aria-controls="gridbox">Beat grid</button><button role="tab" id="tab-fx" aria-controls="fxbox">Effects</button>
+      </div>
+      <div id="gridbox" role="tabpanel">
+        <div class="row">
+          <label>Tempo <input type="number" id="bpm" min="30" max="300" step="0.01"></label>
+          <button id="half" title="Half the tempo">½</button><button id="double" title="Double the tempo">×2</button>
+          <button id="earlier" title="Move all beats 5 ms earlier" aria-label="Move beats earlier">◂ Beats</button><button id="later" title="Move all beats 5 ms later" aria-label="Move beats later">Beats ▸</button>
+          <button id="downbeat" title="Make the beat nearest the centre line the first of its bar">Bar starts at centre</button>
+          <button id="unpin">Clear pins</button>
+          <button id="check">Listen with clicks</button>
+        </div>
+        <canvas id="grid"></canvas>
+        <p class="dim">Drag to scroll, wheel to zoom. If the lines drift off the beat, drag a line's handle onto the beat to pin it there.</p>
+      </div>
+      <div id="fxbox" role="tabpanel">
+        <div class="row">
+          <div class="seg" role="radiogroup" aria-label="Song to adjust" id="fx-song"><button role="radio" data-prev="1"></button><button role="radio" data-prev=""></button></div>
+          <span class="spring"></span>
+          <button id="fx-play">Play transition</button>
+          <button id="fx-reset">Reset effects</button><button id="fx-all" title="Copy these effect settings to every song">Use for all songs</button>
+        </div>
+        <div class="fxcols">
+          <fieldset><legend>Echo</legend>
+            <label>Spacing <select id="echoBeats"><option value="0.25">¼ beat</option><option value="0.5">½ beat</option><option value="0.75">¾ beat</option><option value="1">1 beat</option><option value="2">2 beats</option></select></label>
+            <label>Repeats <span><input type="range" id="echoRepeats" min="0" max="0.9" step="0.01"><output></output></span></label>
+            <label>Volume <span><input type="range" id="echoLevel" min="0" max="1" step="0.01"><output></output></span></label>
+            <label>Tone <span><input type="range" id="echoTone" min="0" max="1" step="0.01" title="Dark to bright"><output></output></span></label>
+          </fieldset>
+          <fieldset><legend>Filter</legend>
+            <label>Resonance <span><input type="range" id="filterReso" min="0" max="1" step="0.01" title="Smooth to sharp"><output></output></span></label>
+            <label>Depth <span><input type="range" id="filterDepth" min="0.2" max="1" step="0.01" title="How far the filter closes"><output></output></span></label>
+          </fieldset>
+          <p id="fx-note" class="dim"></p>
+        </div>
+      </div>
+      </div>
+    </div>
+  </section>
+</main>
+<div id="exporting" hidden><span>Exporting <output id="pct"></output></span><progress id="bar" max="1"></progress><button id="cancel">Cancel</button></div>
+<div id="menu" role="menu" aria-label="Edit this part" hidden>
+  <p class="dim" id="menu-info"></p>
+  <button role="menuitem" data-do="cut">Cut<kbd>Ctrl+X</kbd></button>
+  <button role="menuitem" data-do="copy">Copy<kbd>Ctrl+C</kbd></button>
+  <button role="menuitem" data-do="paste">Paste here<kbd></kbd></button>
+  <button role="menuitem" data-do="delete">Delete part<kbd>Del</kbd></button>
+  <hr>
+  <div class="chips" role="group" aria-label="Loop: how many times it plays"><span>Loop</span><button role="menuitem" data-loop="2">2×</button><button role="menuitem" data-loop="3">3×</button><button role="menuitem" data-loop="4">4×</button><button role="menuitem" data-loop="8">8×</button><button role="menuitem" data-loop="16">16×</button><button role="menuitem" data-loop="32">32×</button></div>
+  <div class="chips" role="group" aria-label="Select bars from here"><span>Select bars</span><button role="menuitem" data-bars="1">1</button><button role="menuitem" data-bars="2">2</button><button role="menuitem" data-bars="4">4</button><button role="menuitem" data-bars="8">8</button><button role="menuitem" data-bars="16">16</button><button role="menuitem" data-bars="32">32</button></div>
+  <hr>
+  <button role="menuitem" data-do="split">Split song here<kbd></kbd></button>
+  <button role="menuitem" data-do="point">Remove curve point<kbd></kbd></button>
+</div>
+<div id="toast" role="status" hidden><span></span><button hidden></button></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
